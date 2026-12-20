@@ -30,6 +30,17 @@ case "$arch" in
 esac
 [ "$os" = darwin ] && case "$arch" in armv*) die "ismeretlen processzor: $arch" ;; esac
 
+# macOS: a program a 12-es (Monterey) rendszertől fut; régebbin érthető üzenettel állunk meg.
+macmajor=0
+if [ "$os" = darwin ]; then
+  macver=$(sw_vers -productVersion 2>/dev/null || echo 0)
+  macmajor=${macver%%.*}
+  case "$macmajor" in ''|*[!0-9]*) macmajor=0 ;; esac
+  if [ "$macmajor" -gt 0 ] && [ "$macmajor" -lt 12 ]; then
+    die "ez a macOS ($macver) túl régi: az iptv-tui a macOS 12 (Monterey) vagy újabb rendszeren fut. Frissítsd a rendszert (Rendszerbeállítások, Szoftverfrissítés), aztán futtasd újra a telepítőt."
+  fi
+fi
+
 name="iptv-tui_${os}_${arch}"
 if [ "$VERSION" = latest ]; then
   url="https://github.com/$REPO/releases/latest/download/$name.tar.gz"
@@ -76,23 +87,48 @@ case ":$PATH:" in
 esac
 
 # macOS-en Homebrew nélkül is: a hordozható mpv.app a felhasználó mappájába (rendszergazda nélkül).
+# A rendszerhez illő kiadást választjuk, és csak azt tartjuk meg, amelyik ezen a gépen el is indul:
+#   Apple Silicon, macOS 14-től: natív (arm64) kiadás
+#   Apple Silicon, macOS 12–13:  az inteles kiadás (Rosetta kell hozzá; a natív csak 14-től fut)
+#   Intel:                       inteles kiadás
 # Kikapcsolás: IPTV_TUI_NO_MPV=1
 MPVDIR="$HOME/.local/share/iptv-tui"
-if [ "$os" = darwin ] && ! command -v mpv >/dev/null 2>&1 && [ ! -x "$MPVDIR/mpv.app/Contents/MacOS/mpv" ]    && [ ! -x /Applications/mpv.app/Contents/MacOS/mpv ] && [ -z "${IPTV_TUI_NO_MPV:-}" ]; then
-  if [ "$arch" = arm64 ]; then murl="https://laboratory.stolendata.net/~djinn/mpv_osx/mpv-arm64-latest.tar.gz"
-  else murl="https://laboratory.stolendata.net/~djinn/mpv_osx/mpv-latest.tar.gz"; fi
+MPVBASE="https://laboratory.stolendata.net/~djinn/mpv_osx"
+if [ "$os" = darwin ] && ! command -v mpv >/dev/null 2>&1 && [ ! -x "$MPVDIR/mpv.app/Contents/MacOS/mpv" ] \
+   && [ ! -x /Applications/mpv.app/Contents/MacOS/mpv ] && [ -z "${IPTV_TUI_NO_MPV:-}" ]; then
+  if [ "$arch" = arm64 ] && { [ "$macmajor" -ge 14 ] || [ "$macmajor" -eq 0 ]; }; then
+    mlist="mpv-arm64-latest mpv-arm64-0.40.0 mpv-0.39.0"
+  elif [ "$arch" = arm64 ]; then
+    mlist="mpv-0.39.0"
+  else
+    mlist="mpv-latest mpv-0.39.0"
+  fi
   say ""
   say "Az mpv lejátszó nincs telepítve; letöltöm ide: $MPVDIR (Homebrew nem kell)"
-  mkdir -p "$tmp/mpv" "$MPVDIR"
-  if curl -fsSL "$murl" -o "$tmp/mpv.tgz" && tar -xzf "$tmp/mpv.tgz" -C "$tmp/mpv"; then
+  mkdir -p "$MPVDIR"
+  mpvok=""
+  for m in $mlist; do
+    rm -rf "$tmp/mpv" "$tmp/mpv.tgz"
+    mkdir -p "$tmp/mpv"
+    curl -fsSL "$MPVBASE/$m.tar.gz" -o "$tmp/mpv.tgz" 2>/dev/null || continue
+    tar -xzf "$tmp/mpv.tgz" -C "$tmp/mpv" 2>/dev/null || continue
     app=$(find "$tmp/mpv" -maxdepth 3 -name mpv.app -type d | head -1)
-    if [ -n "$app" ]; then
-      rm -rf "$MPVDIR/mpv.app" && cp -R "$app" "$MPVDIR/mpv.app"
-      ln -sf "$MPVDIR/mpv.app/Contents/MacOS/mpv" "$DIR/mpv"
-      say "mpv kész: $("$MPVDIR/mpv.app/Contents/MacOS/mpv" --version 2>/dev/null | head -1)"
+    [ -n "$app" ] || continue
+    # futáspróba: túl új kiadás régebbi macOS-en, vagy inteles kiadás Rosetta nélkül nem indul el
+    "$app/Contents/MacOS/mpv" --version >/dev/null 2>&1 || continue
+    rm -rf "$MPVDIR/mpv.app" && cp -R "$app" "$MPVDIR/mpv.app"
+    ln -sf "$MPVDIR/mpv.app/Contents/MacOS/mpv" "$DIR/mpv"
+    mpvok=1
+    say "mpv kész: $("$MPVDIR/mpv.app/Contents/MacOS/mpv" --version 2>/dev/null | head -1)"
+    break
+  done
+  if [ -z "$mpvok" ]; then
+    say "Nem találtam ezen a gépen futó hordozható mpv-t."
+    if [ "$arch" = arm64 ] && [ "$macmajor" -gt 0 ] && [ "$macmajor" -lt 14 ]; then
+      say "Ezen a rendszeren ($macver) az inteles mpv fut, ahhoz a Rosetta kell:"
+      say "  softwareupdate --install-rosetta --agree-to-license"
+      say "utána futtasd újra a telepítőt."
     fi
-  else
-    say "Az mpv letöltése nem sikerült; később: brew install mpv"
   fi
 fi
 

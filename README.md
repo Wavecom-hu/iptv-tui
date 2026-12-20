@@ -11,7 +11,7 @@ Fiók nélkül is kipróbálható: `iptv-tui --demo`.
 
 ## Telepítés
 
-A lejátszáshoz az **mpv** is kell. A telepítők szólnak, ha hiányzik.
+A lejátszáshoz az **mpv** is kell. macOS-en a telepítő magával hozza, máshol szól, ha hiányzik.
 
 ### Windows
 
@@ -31,18 +31,20 @@ scoop install wavecom/iptv-tui extras/mpv
 
 ### macOS
 
-Homebrew-val (az mpv-t is felteszi):
+Telepítő-szkripttel (Homebrew nem kell hozzá, a lejátszót is felteszi):
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/Wavecom-hu/iptv-tui/main/install.sh | sh
+```
+
+Homebrew-val (a lejátszó a csomaggal jön, más csomagot nem telepít):
 
 ```sh
 brew install wavecom-hu/tap/iptv-tui
 ```
 
-Telepítő-szkripttel:
-
-```sh
-curl -fsSL https://raw.githubusercontent.com/Wavecom-hu/iptv-tui/main/install.sh | sh
-brew install mpv
-```
+macOS 12 (Monterey) vagy újabb kell. Apple Siliconos gépen macOS 12–13 alatt a lejátszó az
+inteles kiadás, ahhoz a Rosetta is kell (`softwareupdate --install-rosetta`).
 
 ### Linux és Raspberry Pi
 
